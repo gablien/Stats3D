@@ -191,7 +191,7 @@ def compute_csv_from_graph(graph_paths, stats_file_path, df_sample, add_tortuosi
 
         # Convert all results to DataFrame and merge with sample data
         df = pd.DataFrame(sample_results)
-        # complete_df = df.merge(df_sample, on="sample_id")
+        complete_df = df.merge(df_sample, on="sample_id")
         
         # Write to CSV
         if not stats_file_path.exists():

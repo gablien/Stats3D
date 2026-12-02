@@ -37,6 +37,49 @@ def create_masked_effect_size_map(pval_path, control_path, test_path):
     tifffile.imsave(save_path, diff_masked)    
 
 
+def create_masked_percent_change_map(pval_path, control_path, test_path, alpha=0.05, min_control=0.0):
+    """
+    pval_path (Path object): path to p-value map
+    control_path (Path object): path to control density map
+    test_path (Path object): path to pregnant density map
+    atlas_path (Path object): path to atlas
+    """
+    pval_map = tifffile.imread(pval_path)
+    control = tifffile.imread(control_path).astype(np.float32)
+    test = tifffile.imread(test_path).astype(np.float32)
+
+    # create effect size map, masked by significative p-values
+    significant = np.any(pval_map != 0, axis=-1)
+    valid = control > min_control
+    keep = significant & valid
+
+    pct = np.full(control.shape, 0.0, dtype=np.float32)
+    pct[keep] = (test[keep] - control[keep]) / control[keep] * 100
+
+    # save
+    save_path = pval_path.with_stem(f"{pval_path.stem}_fold_change_percentage")
+    tifffile.imwrite(save_path, pct) 
+
+
+def create_percent_change_map(pval_path, control_path, test_path, pseudocount):
+    """
+    pval_path (Path object): path to p-value map
+    control_path (Path object): path to control density map
+    test_path (Path object): path to pregnant density map
+    atlas_path (Path object): path to atlas
+    """
+    virgin = tifffile.imread(control_path)
+    pregnant = tifffile.imread(test_path)
+
+    # create effect size map, masked by significative p-values
+    with np.errstate(divide="ignore", invalid="ignore"):
+        diff = ((pregnant - virgin) / (virgin + pseudocount)) * 100
+
+    # save
+    save_path = pval_path.with_stem(f"{pval_path.stem}_fold_change_percentage_unmasked")
+    tifffile.imsave(save_path, diff) 
+
+
 def create_effect_size_map(control_path, test_path, save_path):
     """
     pval_path (Path object): path to p-value map
@@ -53,6 +96,13 @@ def create_effect_size_map(control_path, test_path, save_path):
     # save
     tifffile.imsave(save_path, diff)    
 
+
+def create_variability_map(folder, out_path, ddof=1, pattern="*.tif"):
+    paths = sorted(Path(folder).glob(pattern))
+    stack = np.stack([tifffile.imread(p).astype(np.float32) for p in paths])  # (subjects, Z, Y, X)
+    std = np.nanstd(stack, axis=0, ddof=ddof)
+    tifffile.imwrite(out_path, std)
+    
 
 def create_ratio_map(control_path, test_path, save_path):
     """

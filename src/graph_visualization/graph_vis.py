@@ -11,6 +11,10 @@ import pyvista as pv
 sys.path.insert(0, f'/home/{os.getlogin()}/programs/ClearMap3')
 import ClearMap.Analysis.Graphs.GraphGt as ggt
 import ClearMap.Analysis.Graphs.GraphRendering as gr
+# sys.path.append(f"/home/{os.getlogin()}/programs/ClearMap31")
+# from ClearMap.Analysis.graphs.graph_gt import load as load_graph
+# import ClearMap.Settings as settings
+# import ClearMap.Analysis.graphs.graph_rendering as gr
 
 
 def plot_pyvista_plot(g, edge_colors, scale=np.array([1,1,1])):
@@ -45,7 +49,9 @@ def plot_pyvista_plot(g, edge_colors, scale=np.array([1,1,1])):
     n_faces = faces.shape[0]
     pv_faces = np.insert(faces, 0, 3, axis=1).flatten()
 
-    mesh = pv.PolyData(coordinates, pv_faces, n_faces=n_faces)
+    # mesh = pv.PolyData(coordinates, pv_faces, n_faces=n_faces)
+    mesh = pv.PolyData(coordinates, pv_faces)
+
     mesh.point_data['colors'] = colors
 
     return mesh.plot(smooth_shading=True, scalars='colors', rgba=True, return_viewer=True)

@@ -9,6 +9,10 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 from scipy.stats import ttest_ind
+from scipy.stats import mannwhitneyu
+from scipy.stats import false_discovery_control
+from statsmodels.stats.multitest import fdrcorrection_twostage
+
 
 try:
     import ClearMap.Settings as settings
@@ -40,29 +44,46 @@ def filter_by_region(result_df, region):
     return df
 
 
-def create_volcano_data(result_df, control_name, test_name, param):
+def create_volcano_data(result_df, control_name, test_name, param, eps=1):
     if 'Structure ID' in result_df.columns:
         structure_id = 'Structure ID'
     elif 'region_id' in result_df.columns:
         structure_id = 'region_id'
 
     list_id = np.unique(result_df[structure_id])
-    fold_list = np.zeros(len(list_id))
-    p_list = np.zeros(len(list_id))
+    fold_list = np.full(len(list_id), fill_value=np.nan)
+    p_list = np.full(len(list_id), fill_value=np.nan)
 
     for idx, id in enumerate(list_id):
         group_test = result_df[(result_df['group'] == test_name) & (result_df[structure_id] == id)]
         group_ctl = result_df[(result_df['group'] == control_name) & (result_df[structure_id] == id)]
         if len(group_test) == 0 or len(group_ctl) == 0:
             print(f"Experimental groups are empty! for id {id}")
-        stat, pval = ttest_ind(group_test[param], group_ctl[param])
-        p_list[idx] = -np.log10(pval)
-        if np.mean(group_ctl[param]) != 0:
-            fold_list[idx] = np.log2(np.mean(group_test[param]) / np.mean(group_ctl[param]))
+            continue
+        try:
+            stat, pval = ttest_ind(group_test[param], group_ctl[param])
+        except ValueError:
+            continue
+        
+        p_list[idx] = pval
+        
+        mean_test = np.mean(group_test[param])
+        mean_ctl  = np.mean(group_ctl[param])
+        fold_list[idx] = np.log2((mean_test + eps) / (mean_ctl + eps))
 
-    df_volcano = pd.DataFrame()
-    df_volcano['region_id'] = list_id
-    df_volcano['log2(fold_change)'] = fold_list
-    df_volcano['-log10(p-val)'] = p_list
+    # pval correction (only over the regions that were actually tested)
+    q_list = np.full(len(list_id), np.nan)
+    tested = np.isfinite(p_list)
+    q_list[tested] = false_discovery_control(p_list[tested], method='bh')
+    # q_list[tested] = fdrcorrection_twostage(p_list[tested], alpha=0.05, method='bh')
 
+
+    df_volcano = pd.DataFrame({
+        'region_id': list_id,
+        'log2(fold_change)': fold_list,
+        'p-val': p_list,                      
+        '-log10(p-val)': -np.log10(p_list),    
+        'pval_corrected': q_list,
+        '-log10(p-val_corrected)': -np.log10(q_list),  
+    })
     return df_volcano
